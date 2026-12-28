@@ -37,22 +37,26 @@ Environment variables (`backend/.env.example`):
 - Backend: `MONGO_URI`, `PORT` (default `5000`), `FRONTEND_URL` (default `http://localhost:3000`), `SESSION_SECRET`, `AUTO_SEED` (default `true`)
 - Frontend: `NEXT_PUBLIC_API_URL` (default `http://localhost:5000`)
 
-## Deployment (Render + Vercel + MongoDB Atlas)
+## Deployment (Render + MongoDB Atlas)
 
-### 1. Backend on Render
-- Connect your GitHub repo on Render (it will auto-detect `render.yaml`, or create a **Web Service** manually with Root Directory `backend`, Build Command `npm install`, Start Command `npm start`, Health Check Path `/health`).
-- Set these environment variables in Render:
+Both the Express backend and Next.js frontend are defined in `render.yaml` so you can deploy them together as a Render Blueprint.
+
+### 1. Create Blueprint on Render
+1. Push your repo to GitHub.
+2. In Render, click **New +** → **Blueprint** and select this repository.
+3. Render will detect `render.yaml` and create two Web Services:
+   - `freeroomlocator-api` (`rootDir: backend`, health check `/health`)
+   - `freeroomlocator-web` (`rootDir: frontend`)
+
+### 2. Set Environment Variables
+- On **`freeroomlocator-api`**:
   - `MONGO_URI` — your MongoDB Atlas connection string
-  - `FRONTEND_URL` — your deployed frontend URL (comma-separated if multiple, e.g. `https://your-app.vercel.app`)
-  - `SESSION_SECRET` — random secret (auto-generated if using `render.yaml`)
-  - `NODE_ENV` — `production`
-  - `AUTO_SEED` — `true`
+  - `FRONTEND_URL` — your `freeroomlocator-web` URL (e.g. `https://freeroomlocator-web.onrender.com`)
+  - (`SESSION_SECRET`, `NODE_ENV=production`, and `AUTO_SEED=true` are set automatically by `render.yaml`)
+- On **`freeroomlocator-web`**:
+  - `NEXT_PUBLIC_API_URL` — your `freeroomlocator-api` URL (e.g. `https://freeroomlocator-api.onrender.com`)
 
-### 2. Frontend on Vercel
-- Import the repo on Vercel with **Root Directory** set to `frontend`.
-- Set environment variable:
-  - `NEXT_PUBLIC_API_URL` — your Render backend URL (e.g. `https://freeroomlocator-api.onrender.com`)
-- Deploy, then make sure `FRONTEND_URL` on Render matches your Vercel URL so CORS and cross-site session cookies work.
+> Note: `NEXT_PUBLIC_API_URL` is baked into the Next.js bundle at build time, so after setting it on `freeroomlocator-web`, trigger a **Manual Deploy → Clear build cache & deploy** once if it wasn't set before the first build.
 
 ## Demo Accounts
 

@@ -17,3 +17,15 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
+
+  - type: web
+    name: freeroomlocator-web
+    runtime: node
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    startCommand: npm run start -- -H 0.0.0.0
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
