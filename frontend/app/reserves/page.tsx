@@ -1,150 +1,249 @@
 "use client";
 
-import React, { useState } from 'react';
-import CancelReservation from '../components/CancelReservation';
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import axios from "axios";
+import CancelReservation from "../components/CancelReservation";
+import LoginModal from "../components/LoginModal";
+import { cancelBooking, getBookings, getCurrentUser } from "../api/auth";
+import type { Booking, RoomReservation, User } from "../libs/interface";
+import {
+  getLocalReservations,
+  getLocalUser,
+  removeLocalReservation,
+} from "../libs/storage";
 
-// Define a type for a single room reservation
-interface RoomReservation {
-  id: string;
-  course: string; // e.g., "CS101 Introduction to Programming"
-  department: string;
-  section: string; // Added section field, e.g., "Section 2"
-  time: string; // e.g., "10:00 AM - 11:30 AM"
-  room: string;
-  date: string; // e.g., "Monday, July 14, 2025"
-  teacher: string; // Kept for data integrity, but not displayed
-}
-
-// Made-up data for reserved rooms
-const mockReservedRooms: RoomReservation[] = [
-  {
-    id: 'res002',
-    course: 'MATH205 Calculus II',
-    department: 'Mathematics',
-    section: 'Section A', // Added section
-    time: '02:00 PM - 03:30 PM',
-    room: 'Main Building, Room 305',
-    date: 'Monday, July 14, 2025',
-    teacher: 'Prof. Bob Johnson',
-  },
-  {
-    id: 'res003',
-    course: 'HIST102 World Civilizations II',
-    department: 'History',
-    section: 'Section 3', // Added section
-    time: '09:00 AM - 10:30 AM',
-    room: 'Humanities Wing, Room 402',
-    date: 'Tuesday, July 15, 2025',
-    teacher: 'Dr. Alice Smith',
-  },
-  {
-    id: 'res004',
-    course: 'PHYS101 General Physics',
-    department: 'Physics',
-    section: 'Section B', // Added section
-    time: '01:30 PM - 03:00 PM',
-    room: 'Science Hall, Room 401',
-    date: 'Tuesday, July 15, 2025',
-    teacher: 'Prof. Carol White',
-  },
-  {
-    id: 'res006',
-    course: 'CHEM101 General Chemistry',
-    department: 'Chemistry',
-    section: 'Section C', // Added section
-    time: '08:00 AM - 09:30 AM',
-    room: 'Science Block, Room 101',
-    date: 'Wednesday, July 16, 2025',
-    teacher: 'Prof. Bob Johnson',
-  },
-];
+const mapBookingToReservation = (booking: Booking): RoomReservation => ({
+  id: booking.id || booking._id || "",
+  roomId: booking.roomId,
+  course: booking.course || booking.courseId || "Room Reservation",
+  department: booking.department || "General",
+  section: booking.section || "Section A",
+  time: booking.timeSlot,
+  room: booking.roomName || booking.roomId,
+  date: booking.date || booking.day,
+  day: booking.day,
+  teacher: booking.teacher || booking.instructorId || "Faculty",
+  instructorId: booking.instructorId,
+});
 
 const ReservedRoomsPage = () => {
-  // State to control the visibility of the cancellation dialog
+  const [reservations, setReservations] = useState<RoomReservation[]>([]);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [usingFallback, setUsingFallback] = useState(false);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
-  // State to store the reservation currently selected for cancellation
-  const [selectedReservation, setSelectedReservation] = useState<RoomReservation | null>(null);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [selectedReservation, setSelectedReservation] =
+    useState<RoomReservation | null>(null);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
-  // Function to open the cancellation dialog
+  useEffect(() => {
+    let active = true;
+    const loadBookings = async () => {
+      const serverUser = await getCurrentUser();
+      if (active) {
+        setCurrentUser(serverUser || getLocalUser());
+      }
+
+      try {
+        const bookings = await getBookings();
+        if (!active) return;
+        const activeBookings = bookings
+          .filter((b) => b.status !== "cancelled")
+          .map(mapBookingToReservation);
+        setReservations(activeBookings);
+        setUsingFallback(false);
+      } catch {
+        if (!active) return;
+        setReservations(getLocalReservations());
+        setUsingFallback(true);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+
+    loadBookings();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleOpenCancelDialog = (reservation: RoomReservation) => {
+    setCancelError(null);
+    if (!currentUser) {
+      setSelectedReservation(reservation);
+      setShowLoginModal(true);
+      return;
+    }
     setSelectedReservation(reservation);
     setShowCancelDialog(true);
   };
 
-  // Function to close the cancellation dialog
   const handleCloseCancelDialog = () => {
     setShowCancelDialog(false);
     setSelectedReservation(null);
+    setCancelError(null);
   };
 
-  // Function to handle the "Confirm Cancel" action (mock)
-  
+  const handleConfirmCancel = async (reservation: RoomReservation) => {
+    setIsCancelling(true);
+    setCancelError(null);
+    try {
+      if (usingFallback) {
+        if (
+          currentUser &&
+          currentUser.role !== "admin" &&
+          reservation.instructorId &&
+          reservation.instructorId !== currentUser.id
+        ) {
+          setCancelError(
+            "Only the reservation owner or an admin can cancel this booking."
+          );
+          return;
+        }
+        const updated = removeLocalReservation(reservation.id);
+        setReservations(updated);
+      } else {
+        await cancelBooking(reservation.id);
+        setReservations((prev) => prev.filter((r) => r.id !== reservation.id));
+      }
+      handleCloseCancelDialog();
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.data?.error) {
+        setCancelError(String(err.response.data.error));
+      } else {
+        setCancelError("Failed to cancel reservation. Please try again.");
+      }
+    } finally {
+      setIsCancelling(false);
+    }
+  };
 
   return (
-    <div className=" w-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 sm:p-8 font-inter">
-      <div className="h-screen mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
-        <header className="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 sm:p-8 text-white text-center flex">
-          <button
-            className=" bg-white text-blue-700 font-semibold px-4 py-2 rounded-lg shadow hover:bg-blue-50 transition"
-            onClick={() => window.history.back()}
+    <div className="w-full min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 sm:p-8 font-sans">
+      <div className="min-h-[calc(100vh-4rem)] max-w-6xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden flex flex-col">
+        <header className="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 sm:p-8 text-white flex flex-wrap items-center gap-4">
+          <Link
+            href="/homepage"
+            className="bg-white text-blue-700 font-semibold px-4 py-2 rounded-lg shadow hover:bg-blue-50 transition shrink-0"
           >
             &larr; Back
-          </button>
-            <div className="flex flex-col items-center justify-center flex-1 w-full">
+          </Link>
+          <div className="flex flex-col items-center justify-center flex-1 text-center">
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-2">
               Reserved Rooms
             </h1>
             <p className="text-blue-100 text-lg sm:text-xl">
-              View all current room reservations
+              View and manage current room reservations
             </p>
-            </div>
+          </div>
+          {currentUser ? (
+            <Link
+              href="/profile"
+              className="bg-indigo-500 hover:bg-indigo-400 text-white font-semibold px-4 py-2 rounded-lg transition shrink-0"
+            >
+              {currentUser.name}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowLoginModal(true)}
+              className="bg-indigo-900 hover:bg-indigo-800 text-white font-semibold px-4 py-2 rounded-lg transition shrink-0 cursor-pointer"
+            >
+              Sign In
+            </button>
+          )}
         </header>
 
-        <main className="p-6 sm:p-8">
-          {mockReservedRooms.length === 0 ? (
+        <main className="p-6 sm:p-8 flex-1">
+          {usingFallback && (
+            <p className="mb-6 text-sm text-amber-800 bg-amber-100 border border-amber-300 rounded-lg px-4 py-2">
+              Backend server is unreachable — showing browser-saved
+              reservations.
+            </p>
+          )}
+
+          {isLoading ? (
+            <div className="text-center py-10 text-gray-600 text-lg">
+              Loading reservations...
+            </div>
+          ) : reservations.length === 0 ? (
             <div className="text-center py-10 text-gray-600 text-lg">
               No rooms currently reserved.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {mockReservedRooms.map((reservation) => (
-                <div
+              {reservations.map((reservation) => (
+                <button
+                  type="button"
                   key={reservation.id}
-                  className="bg-white border border-blue-200 rounded-lg shadow-lg p-5 transform transition-all duration-300 hover:scale-105 hover:shadow-xl cursor-pointer"
-                  onClick={() => handleOpenCancelDialog(reservation)} // Added onClick handler
+                  className="text-left bg-white border border-blue-200 rounded-lg shadow-lg p-5 transform transition-all duration-300 hover:scale-[1.02] hover:shadow-xl cursor-pointer"
+                  onClick={() => handleOpenCancelDialog(reservation)}
                 >
                   <h3 className="text-xl font-bold text-blue-800 mb-2">
-                    {reservation.course} <span className="text-blue-600">({reservation.section})</span> {/* Display course with section */}
+                    {reservation.course}{" "}
+                    <span className="text-blue-600">
+                      ({reservation.section})
+                    </span>
                   </h3>
                   <p className="text-gray-700 text-sm mb-1">
-                    <span className="font-semibold">Department:</span> {reservation.department}
+                    <span className="font-semibold">Department:</span>{" "}
+                    {reservation.department}
                   </p>
                   <p className="text-gray-700 text-sm mb-1">
-                    <span className="font-semibold">Date:</span> {reservation.date}
+                    <span className="font-semibold">Instructor:</span>{" "}
+                    {reservation.teacher}
                   </p>
                   <p className="text-gray-700 text-sm mb-1">
-                    <span className="font-semibold">Time:</span> {reservation.time}
+                    <span className="font-semibold">Date:</span>{" "}
+                    {reservation.date}
+                  </p>
+                  <p className="text-gray-700 text-sm mb-1">
+                    <span className="font-semibold">Time:</span>{" "}
+                    {reservation.time}
                   </p>
                   <p className="text-gray-700 text-sm">
-                    <span className="font-semibold">Room:</span> {reservation.room}
+                    <span className="font-semibold">Room:</span>{" "}
+                    {reservation.room}
                   </p>
-                </div>
+                </button>
               ))}
             </div>
           )}
         </main>
 
-        <footer className="bg-blue-600 p-4 text-white text-center text-sm bottom-0">
-          <p>&copy; 2025 University Room Locator. All rights reserved.</p>
+        <footer className="bg-blue-600 p-4 text-white text-center text-sm">
+          <p>
+            &copy; {new Date().getFullYear()} Unity University Room Locator. All
+            rights reserved.
+          </p>
         </footer>
       </div>
 
-      {/* Cancellation Dialog */}
       {showCancelDialog && selectedReservation && (
         <CancelReservation
           selectedReservation={selectedReservation}
+          isCancelling={isCancelling}
+          error={cancelError}
           handleCloseCancelDialog={handleCloseCancelDialog}
-          
+          onConfirmCancel={handleConfirmCancel}
+        />
+      )}
+
+      {showLoginModal && (
+        <LoginModal
+          onClose={() => {
+            setShowLoginModal(false);
+            setSelectedReservation(null);
+          }}
+          onSuccess={(user) => {
+            setCurrentUser(user);
+            if (selectedReservation) {
+              setShowCancelDialog(true);
+            }
+          }}
         />
       )}
     </div>

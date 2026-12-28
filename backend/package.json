@@ -1,26 +1,25 @@
 {
   "name": "freeroomlocator",
   "version": "1.0.0",
+  "type": "module",
   "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/*.test.js",
     "start": "node server.js",
-    "data": "json-server --watch db.json --port 3001"
+    "dev": "nodemon server.js",
+    "seed": "node seed.js"
   },
   "author": "beki",
   "license": "ISC",
-  "description": "",
+  "description": "Free Room Locator Express + MongoDB backend",
   "dependencies": {
-    "axios": "^1.9.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
-    "mongoose": "^8.15.0",
-    "nodemon": "^3.1.10",
-    "query-parser": "^0.0.1"
+    "mongoose": "^8.15.0"
   },
   "devDependencies": {
-    "json-server": "^1.0.0-beta.3"
+    "nodemon": "^3.1.10"
   }
 }

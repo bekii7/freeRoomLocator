@@ -1,28 +1,86 @@
 import axios from "axios";
-const baseServerUrl = "localhost:3000";
+import type {
+  Booking,
+  Course,
+  CreateBookingPayload,
+  Room,
+  User,
+} from "../libs/interface";
+
+const baseServerUrl =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
 export const api = axios.create({
   baseURL: baseServerUrl,
-  withCredentials: true, 
+  withCredentials: true,
 });
 
-
-const login = async (email: string, password: string) => {
-  try {
-    const response = await api.post("/auth/login", { email, password });
-    return response.data;
-  } catch (error) {
-    console.error("Login error:", error);
-    throw error;
-  }
+export interface LoginResponse {
+  message: string;
+  user: User;
 }
 
+export const login = async (
+  email: string,
+  password: string
+): Promise<LoginResponse> => {
+  const response = await api.post<LoginResponse>("/auth/login", {
+    email,
+    password,
+  });
+  return response.data;
+};
 
-export const getRooms = async () => {  
+export const logout = async (): Promise<void> => {
+  await api.post("/auth/logout");
+};
+
+export const getCurrentUser = async (): Promise<User | null> => {
   try {
-    const response = await api.get("/rooms");
-    return response.data;
-  } catch (error) {
-    console.error("Error fetching rooms:", error);
-    throw error;
+    const response = await api.get<{ user: User | null }>("/auth/me");
+    return response.data.user;
+  } catch {
+    return null;
   }
-}
+};
+
+export const getRooms = async (params?: {
+  building?: string;
+  status?: string;
+  amenity?: string;
+  maxCapacity?: string;
+  type?: string;
+  date?: string;
+  day?: string;
+  timeSlot?: string;
+}): Promise<Room[]> => {
+  const response = await api.get<Room[]>("/rooms", { params });
+  return response.data;
+};
+
+export const getCourses = async (): Promise<Course[]> => {
+  const response = await api.get<Course[]>("/courses");
+  return response.data;
+};
+
+export const getBookings = async (): Promise<Booking[]> => {
+  const response = await api.get<Booking[]>("/bookings");
+  return response.data;
+};
+
+export const createBooking = async (
+  payload: CreateBookingPayload
+): Promise<Booking> => {
+  const response = await api.post<Booking>("/bookings", payload);
+  return response.data;
+};
+
+export const cancelBooking = async (id: string): Promise<Booking> => {
+  const response = await api.patch<Booking>(
+    `/bookings/${encodeURIComponent(id)}`,
+    {
+      status: "cancelled",
+    }
+  );
+  return response.data;
+};
