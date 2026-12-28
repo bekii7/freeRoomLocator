@@ -37,6 +37,23 @@ Environment variables (`backend/.env.example`):
 - Backend: `MONGO_URI`, `PORT` (default `5000`), `FRONTEND_URL` (default `http://localhost:3000`), `SESSION_SECRET`, `AUTO_SEED` (default `true`)
 - Frontend: `NEXT_PUBLIC_API_URL` (default `http://localhost:5000`)
 
+## Deployment (Render + Vercel + MongoDB Atlas)
+
+### 1. Backend on Render
+- Connect your GitHub repo on Render (it will auto-detect `render.yaml`, or create a **Web Service** manually with Root Directory `backend`, Build Command `npm install`, Start Command `npm start`, Health Check Path `/health`).
+- Set these environment variables in Render:
+  - `MONGO_URI` — your MongoDB Atlas connection string
+  - `FRONTEND_URL` — your deployed frontend URL (comma-separated if multiple, e.g. `https://your-app.vercel.app`)
+  - `SESSION_SECRET` — random secret (auto-generated if using `render.yaml`)
+  - `NODE_ENV` — `production`
+  - `AUTO_SEED` — `true`
+
+### 2. Frontend on Vercel
+- Import the repo on Vercel with **Root Directory** set to `frontend`.
+- Set environment variable:
+  - `NEXT_PUBLIC_API_URL` — your Render backend URL (e.g. `https://freeroomlocator-api.onrender.com`)
+- Deploy, then make sure `FRONTEND_URL` on Render matches your Vercel URL so CORS and cross-site session cookies work.
+
 ## Demo Accounts
 
 | Role | Email | User ID | Password |

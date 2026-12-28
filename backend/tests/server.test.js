@@ -125,8 +125,16 @@ test('session token signing, verification, and cookie helpers work', () => {
   assert.equal(payload.role, 'faculty');
   assert.equal(verifySessionToken(token, 'wrong-secret'), null);
 
-  const cookie = buildSessionCookie(token);
+  const cookie = buildSessionCookie(token, { crossSite: false });
   const parsed = parseCookies(cookie.split(';')[0]);
   assert.equal(parsed.frl_session, token);
-  assert.match(buildClearSessionCookie(), /Max-Age=0/);
+  assert.match(cookie, /SameSite=Lax/);
+  assert.match(buildClearSessionCookie({ crossSite: false }), /Max-Age=0/);
+
+  const prodCookie = buildSessionCookie(token, { crossSite: true });
+  assert.match(prodCookie, /SameSite=None; Secure/);
+  assert.match(
+    buildClearSessionCookie({ crossSite: true }),
+    /SameSite=None; Secure; Max-Age=0/
+  );
 });

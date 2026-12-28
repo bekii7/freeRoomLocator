@@ -110,11 +110,21 @@ export function getSessionFromRequest(req) {
   return verifySessionToken(token);
 }
 
-export function buildSessionCookie(token) {
-  const maxAge = 60 * 60 * 24 * 7;
-  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}`;
+export function isCrossSiteProduction() {
+  return (
+    process.env.NODE_ENV === 'production' ||
+    process.env.RENDER === 'true' ||
+    (process.env.FRONTEND_URL || '').startsWith('https://')
+  );
 }
 
-export function buildClearSessionCookie() {
-  return `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`;
+export function buildSessionCookie(token, { crossSite = isCrossSiteProduction() } = {}) {
+  const maxAge = 60 * 60 * 24 * 7;
+  const sameSite = crossSite ? 'SameSite=None; Secure' : 'SameSite=Lax';
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; ${sameSite}; Max-Age=${maxAge}`;
+}
+
+export function buildClearSessionCookie({ crossSite = isCrossSiteProduction() } = {}) {
+  const sameSite = crossSite ? 'SameSite=None; Secure' : 'SameSite=Lax';
+  return `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; ${sameSite}; Max-Age=0`;
 }

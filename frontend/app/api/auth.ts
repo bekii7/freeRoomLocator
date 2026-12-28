@@ -7,8 +7,9 @@ import type {
   User,
 } from "../libs/interface";
 
-const baseServerUrl =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const baseServerUrl = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/$/, "");
 
 export const api = axios.create({
   baseURL: baseServerUrl,
