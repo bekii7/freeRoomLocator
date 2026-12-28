@@ -15,7 +15,10 @@ services:
       - key: MONGO_URI
         sync: false
       - key: FRONTEND_URL
-        sync: false
+        fromService:
+          type: web
+          name: freeroomlocator-web
+          property: host
       - key: SESSION_SECRET
         generateValue: true
 
@@ -30,4 +33,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: NEXT_PUBLIC_API_URL
-        sync: false
+        fromService:
+          type: web
+          name: freeroomlocator-api
+          property: host

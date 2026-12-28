@@ -7,9 +7,13 @@ import type {
   User,
 } from "../libs/interface";
 
-const baseServerUrl = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/$/, "");
+const normalizeApiUrl = (raw?: string): string => {
+  const trimmed = (raw || "http://localhost:5000").trim().replace(/\/$/, "");
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+};
+
+const baseServerUrl = normalizeApiUrl(process.env.NEXT_PUBLIC_API_URL);
 
 export const api = axios.create({
   baseURL: baseServerUrl,
